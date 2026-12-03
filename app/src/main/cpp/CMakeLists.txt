@@ -175,6 +175,7 @@ target_include_directories(kern_common INTERFACE
     ${KERN_DIR}/components
     ${KERN_DIR}/components/bbqr/src
     ${KERN_DIR}/components/bip138/include
+    ${KERN_DIR}/components/bip377/include
     ${KERN_DIR}/components/deflate_codec/src
     ${KERN_DIR}/components/k_quirc/include
     ${KERN_DIR}/components/k_quirc/src
@@ -195,6 +196,8 @@ target_compile_definitions(kern_common INTERFACE
     K_QUIRC_ADAPTIVE_THRESHOLD
     K_QUIRC_BILINEAR_THRESHOLD
     ${KERN_BOARD_KCONFIG}=1
+    # Board model BIP 377 Get Info reports (pages/bip_flow/bip_flow.c)
+    "CONFIG_KERN_BOARD_NAME=\"${SIM_BOARD}\""
 )
 target_compile_options(kern_common INTERFACE
     -Wall
@@ -299,6 +302,8 @@ file(GLOB_RECURSE CUR_SOURCES CONFIGURE_DEPENDS ${KERN_DIR}/components/cUR/src/*
 # BIP138 descriptor backups; the ChaCha20-Poly1305 and SHA-256 callbacks it
 # calls are Kern's core/bip138_crypto.c, backed by PSA.
 file(GLOB BIP138_SOURCES CONFIGURE_DEPENDS ${KERN_DIR}/components/bip138/src/*.c)
+# BIP 377 signing message codec, called by pages/bip_flow
+file(GLOB BIP377_SOURCES CONFIGURE_DEPENDS ${KERN_DIR}/components/bip377/src/*.c)
 
 set(KERN_COMPONENT_SOURCES
     ${KERN_DIR}/components/bbqr/src/bbqr.c
@@ -316,6 +321,7 @@ add_library(kern_core STATIC
     ${KQUIRC_SOURCES}
     ${CUR_SOURCES}
     ${BIP138_SOURCES}
+    ${BIP377_SOURCES}
 )
 target_link_libraries(kern_core PUBLIC kern_common lvgl wally z)
 
