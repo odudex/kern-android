@@ -6,12 +6,6 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-if(NOT DEFINED SIM_LCD_H_RES)
-    set(SIM_LCD_H_RES 720)
-endif()
-if(NOT DEFINED SIM_LCD_V_RES)
-    set(SIM_LCD_V_RES 1280)
-endif()
 if(NOT DEFINED SIM_BOARD)
     set(SIM_BOARD "wave_5")
 endif()
@@ -30,6 +24,17 @@ if(NOT EXISTS "${LVGL_DIR}/src/lvgl.h")
 endif()
 if(NOT EXISTS "${MBEDTLS_DIR}/CMakeLists.txt")
     message(FATAL_ERROR "Mbed TLS source missing. Expected ${MBEDTLS_DIR}")
+endif()
+
+# Board identity (Kconfig symbol, panel size) from Kern's boards.json, the same
+# manifest the firmware and simulator builds read.
+include(${KERN_DIR}/cmake/boards.cmake)
+kern_board_load_by_name("${SIM_BOARD}")
+if(NOT DEFINED SIM_LCD_H_RES)
+    set(SIM_LCD_H_RES ${KERN_BOARD_WIDTH})
+endif()
+if(NOT DEFINED SIM_LCD_V_RES)
+    set(SIM_LCD_V_RES ${KERN_BOARD_HEIGHT})
 endif()
 
 # ---------------------------------------------------------------------------
@@ -189,10 +194,7 @@ target_compile_definitions(kern_common INTERFACE
     SIM_LCD_V_RES=${SIM_LCD_V_RES}
     K_QUIRC_ADAPTIVE_THRESHOLD
     K_QUIRC_BILINEAR_THRESHOLD
-    $<$<STREQUAL:${SIM_BOARD},wave_4b>:CONFIG_KERN_BOARD_WAVE_4B=1>
-    $<$<STREQUAL:${SIM_BOARD},wave_35>:CONFIG_KERN_BOARD_WAVE_35=1>
-    $<$<STREQUAL:${SIM_BOARD},wave_5>:CONFIG_KERN_BOARD_WAVE_5=1>
-    $<$<STREQUAL:${SIM_BOARD},wave_43>:CONFIG_KERN_BOARD_WAVE_43=1>
+    ${KERN_BOARD_KCONFIG}=1
 )
 target_compile_options(kern_common INTERFACE
     -Wall
@@ -237,6 +239,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     ${KERN_DIR}/version.txt
     ${KERN_STUBS_SRC})
 
+# kern_sb_digests.h (published Secure Boot key digests) for secure_boot_sim.c
+include(${KERN_DIR}/main/core/sb_digests.cmake)
+kern_generate_sb_digests(${CMAKE_CURRENT_BINARY_DIR}/generated)
+
 set(KERN_SIM_SOURCES
     ${KERN_STUBS_PATCHED}
     ${KERN_DIR}/simulator/platform/esp_idf_stubs/nvs_sim.c
@@ -245,6 +251,7 @@ set(KERN_SIM_SOURCES
     ${KERN_DIR}/simulator/platform/esp_idf_stubs/sim_storage_hooks.c
     ${KERN_DIR}/simulator/platform/esp_idf_stubs/storage_sim.c
     ${KERN_DIR}/simulator/platform/esp_idf_stubs/fw_update_sim.c
+    ${KERN_DIR}/simulator/platform/esp_idf_stubs/secure_boot_sim.c
     # pbkdf2_psa_sha256/512, in place of core/pbkdf2.c (excluded below)
     ${KERN_DIR}/simulator/platform/esp_idf_stubs/pbkdf2_sim.c
     ${KERN_DIR}/simulator/platform/sd_card_sim/sd_card_sim.c
@@ -258,20 +265,27 @@ set(KERN_SIM_SOURCES
 # below). stb_image_impl.c was only used by video_sim.c for PNG/JPG decoding
 # and has no other consumer in the Android build.
 add_library(kern_sim_stubs STATIC ${KERN_SIM_SOURCES})
+target_include_directories(kern_sim_stubs PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/generated
+)
 target_link_libraries(kern_sim_stubs PUBLIC kern_common lvgl wally)
 
 # ---------------------------------------------------------------------------
 # kern_core: Kern firmware application code + first-party components.
 # Excludes main.c (we drive lifecycle from JNI), test/, core/storage.c
-# (compiled through simulator's storage_sim.c with SPIFFS path hooks), and
+# (compiled through simulator's storage_sim.c with SPIFFS path hooks),
 # core/fw_update.c (OTA + Secure Boot v2 signature verification, replaced by
-# simulator's fw_update_sim.c).
+# simulator's fw_update_sim.c), core/secure_boot.c (eFuse burning, replaced by
+# simulator's secure_boot_sim.c), and core/sbv2.c (the RSA signature block
+# check only those two call).
 # ---------------------------------------------------------------------------
 file(GLOB_RECURSE KERN_MAIN_SOURCES CONFIGURE_DEPENDS ${KERN_DIR}/main/*.c)
 list(FILTER KERN_MAIN_SOURCES EXCLUDE REGEX ".*/main\\.c$")
 list(FILTER KERN_MAIN_SOURCES EXCLUDE REGEX ".*/test/.*")
 list(FILTER KERN_MAIN_SOURCES EXCLUDE REGEX ".*/core/storage\\.c$")
 list(FILTER KERN_MAIN_SOURCES EXCLUDE REGEX ".*/core/fw_update\\.c$")
+list(FILTER KERN_MAIN_SOURCES EXCLUDE REGEX ".*/core/secure_boot\\.c$")
+list(FILTER KERN_MAIN_SOURCES EXCLUDE REGEX ".*/core/sbv2\\.c$")
 # core/pbkdf2.c drives the ESP32-P4 SHA accelerator (hal/, sha/ headers) and
 # core/pbkdf2_selftest.c only exercises it. Without CONFIG_KERN_PBKDF2_HW_SHA,
 # crypto_pbkdf2_sha256/512() call pbkdf2_psa_sha256/512(), which the

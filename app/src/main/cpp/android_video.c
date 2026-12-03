@@ -73,8 +73,8 @@ static jmethodID   s_mid_close = NULL;
 
 /* Attach the calling thread to the JVM (as a daemon) if it isn't already
  * attached. Returns true if we attached and the caller must detach. The
- * FreeRTOS-emulated pthread that runs scanner.c / capture_entropy.c is not
- * a JVM thread, so attaching is mandatory before calling into Java. */
+ * render thread, which runs Kern's camera pages (camera_pipeline.c), is not a
+ * JVM thread, so attaching is mandatory before calling into Java. */
 static bool ensure_attached(JNIEnv **out_env) {
     if (!s_vm) { *out_env = NULL; return false; }
     jint res = (*s_vm)->GetEnv(s_vm, (void **)out_env, JNI_VERSION_1_6);

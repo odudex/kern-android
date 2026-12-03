@@ -92,8 +92,8 @@ void render_loop() {
             wait_ms = lv_timer_handler();
             lvgl_port_unlock();
             // Present outside the LVGL lock: the blocking ANativeWindow
-            // blit/post must not hold off the camera frame callback's
-            // non-blocking display lock, or the preview starves.
+            // blit/post must not hold off the JNI surface callbacks, which
+            // give up on the lock after 100 ms.
             kern_android_display_flush_pending();
         }
         if (wait_ms > 33) wait_ms = 33;

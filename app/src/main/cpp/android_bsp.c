@@ -24,10 +24,10 @@ static void init_lvgl_mutex(void) {
 }
 
 static int mutex_timedlock_ms(pthread_mutex_t *mutex, uint32_t timeout_ms) {
-    /* ESP-IDF/FreeRTOS semantics: timeout_ms == 0 is a non-blocking try-lock.
-     * Kern's camera frame callback (scanner.c, capture_entropy.c) relies on
-     * bsp_display_lock(0) returning false immediately when the UI is held;
-     * blocking here causes an AB-BA deadlock with app_video_close. */
+    /* timeout_ms == 0 is a non-blocking try-lock, unlike the device BSP, where
+     * it waits forever: a camera thread blocking here would deadlock with a
+     * page destroy, which holds the display lock across app_video_stop(). Kern
+     * only passes 0 from main.c, which this build leaves out. */
     if (timeout_ms == 0) {
         return pthread_mutex_trylock(mutex);
     }
